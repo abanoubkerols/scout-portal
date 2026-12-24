@@ -12,6 +12,8 @@ export interface AuthContextValue {
   token: string | null;
   user: AuthUser | null;
   loading: boolean;
+  authError: string | null;
+  retrySession: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   register: (details: {
     fullName: string;

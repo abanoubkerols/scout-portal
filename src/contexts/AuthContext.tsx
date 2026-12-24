@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AuthContext, type AuthUser } from './authTypes';
 
 interface RegistrationDetails {
@@ -18,6 +18,14 @@ interface AuthResponse {
 
 const tokenStorageKey = 'scout.auth.token';
 const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
+class AuthRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'AuthRequestError';
+  }
+}
+
 async function requestAuth(path: string, payload?: object, token?: string): Promise<AuthResponse> {
   let response: Response;
   try {
@@ -34,7 +42,7 @@ async function requestAuth(path: string, payload?: object, token?: string): Prom
   }
 
   const result = await response.json() as AuthResponse;
-  if (!response.ok) throw new Error(result.error || 'تعذر إكمال الطلب.');
+  if (!response.ok) throw new AuthRequestError(result.error || 'تعذر إكمال الطلب.', response.status);
   return result;
 }
 
@@ -42,6 +50,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const verifySession = useCallback(async (storedToken: string) => {
+    setLoading(true);
+    setAuthError(null);
+    try {
+      const response = await requestAuth('/api/auth/me', undefined, storedToken);
+      if (!response.user) throw new Error('تعذر التحقق من بيانات الحساب.');
+      setToken(storedToken);
+      setUser(response.user);
+    } catch (error) {
+      if (error instanceof AuthRequestError && error.status === 401) {
+        localStorage.removeItem(tokenStorageKey);
+        setToken(null);
+        setUser(null);
+      } else {
+        setToken(storedToken);
+        setUser(null);
+        setAuthError(error instanceof Error ? error.message : 'تعذر التحقق من الجلسة.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const storedToken = localStorage.getItem(tokenStorageKey);
@@ -50,16 +82,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    setToken(storedToken);
-    requestAuth('/api/auth/me', undefined, storedToken)
-      .then((response) => setUser(response.user ?? null))
-      .catch(() => {
-        localStorage.removeItem(tokenStorageKey);
-        setToken(null);
-        setUser(null);
-      })
-      .finally(() => setLoading(false));
-  }, []);
+    void verifySession(storedToken);
+  }, [verifySession]);
+
+  const retrySession = useCallback(async () => {
+    const storedToken = localStorage.getItem(tokenStorageKey);
+    if (!storedToken) {
+      setToken(null);
+      setUser(null);
+      setAuthError(null);
+      setLoading(false);
+      return;
+    }
+    await verifySession(storedToken);
+  }, [verifySession]);
 
   async function establishSession(path: string, payload: object) {
     const response = await requestAuth(path, payload);
@@ -67,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(tokenStorageKey, response.token);
     setToken(response.token);
     setUser(response.user);
+    setAuthError(null);
   }
 
   async function login(email: string, password: string) {
@@ -81,10 +118,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(tokenStorageKey);
     setToken(null);
     setUser(null);
+    setAuthError(null);
   }
 
   return (
-    <AuthContext.Provider value={{ token, user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ token, user, loading, authError, retrySession, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

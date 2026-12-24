@@ -24,7 +24,7 @@ import { useAuth } from './contexts/useAuth';
 import { scoutStages } from './data/stagesData';
 
 function AppInner() {
-  const { user, loading: authLoading, logout } = useAuth();
+  const { user, loading: authLoading, authError, retrySession, logout } = useAuth();
   const [portalOpen, setPortalOpen] = useState(false);
   const [currentStageId, setCurrentStageId] = useState<string | null>(null);
 
@@ -65,6 +65,14 @@ function AppInner() {
             <StageDetails stageId={currentStageId} />
           ) : authLoading ? (
             <div className="min-h-[60vh] flex items-center justify-center text-gray-500">جارٍ التحقق من الحساب...</div>
+          ) : authError ? (
+            <section className="min-h-[60vh] flex items-center justify-center px-4">
+              <div className="max-w-lg text-center bg-white border border-amber-200 rounded-2xl p-8">
+                <h1 className="text-2xl font-extrabold text-gray-900">تعذر التحقق من الجلسة</h1>
+                <p role="alert" className="text-gray-600 mt-3">{authError}</p>
+                <button onClick={() => void retrySession()} className="mt-6 bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-3 rounded-lg font-bold">إعادة المحاولة</button>
+              </div>
+            </section>
           ) : !user ? (
             <SectorAuth sectorId={stage.id} sectorName={stage.name} />
           ) : user.sectorId !== stage.id ? (

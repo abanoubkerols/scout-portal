@@ -35,7 +35,7 @@ export default function SectorChat({ sectorId, sectorName }: SectorChatProps) {
   const [connection, setConnection] = useState<'offline' | 'connecting' | 'online'>('offline');
   const [error, setError] = useState('');
   const socketRef = useRef<Socket | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const socket = io(socketUrl, { autoConnect: false, auth: { token } });
@@ -61,7 +61,8 @@ export default function SectorChat({ sectorId, sectorName }: SectorChatProps) {
   }, [token]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const container = messagesContainerRef.current;
+    container?.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
   }, [messages]);
 
   function joinChat(event: FormEvent<HTMLFormElement>) {
@@ -100,7 +101,7 @@ export default function SectorChat({ sectorId, sectorName }: SectorChatProps) {
 
   return (
     <section className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-5" aria-label={`محادثة ${sectorName}`}>
-      <div className="border border-gray-200 rounded-2xl bg-white overflow-hidden flex flex-col min-h-[520px]">
+      <div className="border border-gray-200 rounded-2xl bg-white overflow-hidden flex flex-col h-[520px]">
         <header className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><MessageCircle size={20} /></span>
@@ -115,7 +116,7 @@ export default function SectorChat({ sectorId, sectorName }: SectorChatProps) {
           </span>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-gray-50/70" aria-live="polite">
+        <div ref={messagesContainerRef} className="flex-1 min-h-0 overflow-y-auto p-5 space-y-3 bg-gray-50/70" aria-live="polite">
           {messages.length === 0 && (
             <div className="h-full min-h-56 flex flex-col items-center justify-center text-center text-gray-500">
               <MessageCircle size={28} className="text-gray-300 mb-3" />
@@ -135,7 +136,6 @@ export default function SectorChat({ sectorId, sectorName }: SectorChatProps) {
               <p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{message.text}</p>
             </article>
           ))}
-          <div ref={messagesEndRef} />
         </div>
 
         {connection === 'online' ? (
